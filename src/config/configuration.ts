@@ -24,6 +24,17 @@ export interface ThrottleConfig {
   limit: number;
 }
 
+export interface PushConfig {
+  enabled: boolean;
+  appId: string;
+  apiKey: string;
+}
+
+export interface LocationConfig {
+  /** Pings allowed per minute per user. */
+  pingLimit: number;
+}
+
 export interface AppConfig {
   port: number;
   nodeEnv: string;
@@ -34,6 +45,8 @@ export interface AppConfig {
   mail: MailConfig;
   otp: OtpConfig;
   throttle: ThrottleConfig;
+  push: PushConfig;
+  location: LocationConfig;
 }
 
 const required = (key: string): string => {
@@ -93,5 +106,13 @@ export const configuration = (): AppConfig => ({
   throttle: {
     ttl: toNumber('THROTTLE_TTL', 60000),
     limit: toNumber('THROTTLE_LIMIT', 20),
+  },
+  push: {
+    enabled: toBoolean('ONESIGNAL_ENABLED', false),
+    appId: process.env.ONESIGNAL_APP_ID ?? '',
+    apiKey: process.env.ONESIGNAL_API_KEY ?? '',
+  },
+  location: {
+    pingLimit: toNumber('LOCATION_PING_LIMIT', 120),
   },
 });

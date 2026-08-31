@@ -33,7 +33,14 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  otps Otp[]
+  otps                Otp[]
+  connectionsSent     Connection[]   @relation("ConnectionRequester")
+  connectionsReceived Connection[]   @relation("ConnectionAddressee")
+  plans               Plan[]         @relation("PlanOwner")
+  watchedPlans        PlanWatcher[]  @relation("PlanWatcher")
+  location            UserLocation?
+  locationPings       LocationPing[] @relation("PingUser")
+  notifications       Notification[] @relation("NotificationUser")
 
   @@index([role])
   @@index([isDeleted, isBlocked])
@@ -57,4 +64,142 @@ model Otp {
   @@index([email, type])
   @@index([expiresAt])
   @@map("otps")
+}
+
+enum ConnectionStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum PlanStatus {
+  pending
+  active
+  arrived
+  missed
+  expired
+  cancelled
+}
+
+enum NotificationType {
+  connection_request
+  connection_accepted
+  plan_shared
+  plan_start_reminder
+  plan_started
+  plan_arrived
+  plan_missed
+  plan_cancelled
+}
+
+model Connection {
+  id          String           @id @default(uuid()) @db.Uuid
+  requesterId String           @map("requester_id") @db.Uuid
+  addresseeId String           @map("addressee_id") @db.Uuid
+  // Sorted "<smallerId>:<largerId>". Makes "one relationship per pair" a
+  // database guarantee rather than a service-layer hope.
+  pairKey     String           @unique @map("pair_key")
+  status      ConnectionStatus @default(pending)
+  respondedAt DateTime?        @map("responded_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  requester User @relation("ConnectionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("ConnectionAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
+  @@map("connections")
+}
+
+model Plan {
+  id                  String     @id @default(uuid()) @db.Uuid
+  ownerId             String     @map("owner_id") @db.Uuid
+  title               String
+  note                String?
+  destinationAddress  String     @map("destination_address")
+  destinationLat      Float      @map("destination_lat")
+  destinationLng      Float      @map("destination_lng")
+  startTime           DateTime   @map("start_time")
+  expectedArrivalTime DateTime   @map("expected_arrival_time")
+  status              PlanStatus @default(pending)
+  startReminderSentAt DateTime?  @map("start_reminder_sent_at")
+  startedAt           DateTime?  @map("started_at")
+  arrivedAt           DateTime?  @map("arrived_at")
+  missedNotifiedAt    DateTime?  @map("missed_notified_at")
+  endedAt             DateTime?  @map("ended_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  owner    User           @relation("PlanOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  watchers PlanWatcher[]
+  pings    LocationPing[]
+
+  @@index([ownerId, status])
+  @@index([status, startTime])
+  @@index([status, expectedArrivalTime])
+  @@map("plans")
+}
+
+model PlanWatcher {
+  id        String   @id @default(uuid()) @db.Uuid
+  planId    String   @map("plan_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user User @relation("PlanWatcher", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, userId])
+  @@index([userId])
+  @@map("plan_watchers")
+}
+
+model UserLocation {
+  userId     String   @id @map("user_id") @db.Uuid
+  lat        Float
+  lng        Float
+  accuracy   Float?
+  speed      Float?
+  heading    Float?
+  recordedAt DateTime @map("recorded_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_locations")
+}
+
+model LocationPing {
+  id         String   @id @default(uuid()) @db.Uuid
+  planId     String   @map("plan_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  lat        Float
+  lng        Float
+  accuracy   Float?
+  recordedAt DateTime @map("recorded_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user User @relation("PingUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([planId, recordedAt])
+  @@map("location_pings")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean          @default(false) @map("is_read")
+  readAt    DateTime?        @map("read_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation("NotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
 }
